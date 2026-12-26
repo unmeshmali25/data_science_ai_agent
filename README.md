@@ -24,19 +24,8 @@ uv run ds-agent doctor          # verify env, Langfuse health, and dataset files
 
 `data/raw/` and `storage/` are gitignored and regenerated locally.
 
-## Progress & Notebooks
-
-- [x] PR #1 — `uv` + Python `3.12` workspace, `src/ds_agent/` config & CLI skeleton, self-hosted Langfuse `docker-compose.yml`
-- [ ] PR #2 — Reproducible Olist 9-table downloader (`scripts/fetch_olist.py`)
-- [ ] PR #3 — Stratified 15–20 task Olist evaluation suite (`data/eval_tasks.json`)
-- [ ] PR #4 — `notebooks/01_basic_ds_agent.ipynb` (`baseline_v1` single `run_python` tool)
-- [ ] PR #5 — `notebooks/02a_judge_calibration.ipynb` (cross-family DS methodology/groundedness judge calibration)
-- [ ] PR #6 — `notebooks/02b_langfuse_tracing_smoke.ipynb` (OpenInference → Langfuse trace & score smoke test)
-- [ ] PR #7 — `notebooks/02c_baseline_eval.ipynb` (full `baseline_v1` eval → `results/baseline_v1.json`)
-- [ ] PR #8+ — Single-knob hill-climbing (`03` stateful kernel + schema profiler, `04` invariant/leakage guardrails, `05` DuckDB + Python hybrid, `06` multi-agent Planner/Coder/Critic, `07` prompt/model ablations)
-
 ## Evaluation Leaderboard (`data/eval_tasks.json`)
 
 | Version | Pass Rate (Det.) | Groundedness | Methodology | Coverage | Avg Turns | Latency |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| *Pending PR #7 (`baseline_v1`)* | — | — | — | — | — | — |
+| *Pending baseline eval* | — | — | — | — | — | — |

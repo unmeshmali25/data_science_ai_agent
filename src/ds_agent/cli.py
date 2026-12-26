@@ -71,7 +71,7 @@ def doctor() -> None:
         else "missing",
     )
     table.add_row("Olist CSVs (data/raw)", f"{csv_count}/9 present")
-    table.add_row("Eval tasks (data/eval_tasks.json)", "present" if eval_exists else "not created yet (PR #3)")
+    table.add_row("Eval tasks (data/eval_tasks.json)", "present" if eval_exists else "not created yet")
 
     console.print(table)
 
@@ -80,9 +80,9 @@ def doctor() -> None:
 def ask(
     question: str = typer.Argument(..., help="Data science question to run against the Olist dataset."),
 ) -> None:
-    """Run the Data Science Agent from the CLI (implemented in PR #4)."""
+    """Run the Data Science Agent from the CLI."""
     console.print(
-        f"[yellow]Agent execution arrives in PR #4 (feat/basic-ds-agent).[/yellow]\n"
+        f"[yellow]Agent execution is not implemented yet.[/yellow]\n"
         f"Received question: {question}"
     )
     raise typer.Exit(code=1)
