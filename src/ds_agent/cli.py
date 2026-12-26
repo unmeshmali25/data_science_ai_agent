@@ -12,12 +12,13 @@ from rich.table import Table
 from ds_agent import __version__
 from ds_agent.config import (
     DATA_RAW_DIR,
-    EVAL_TASKS_PATH,
+    EVAL_TASKS_DIR,
     get_agent_model_slug,
     get_judge_model_slug,
     get_langfuse_config,
     load_env,
 )
+from ds_agent.eval_tasks import load_eval_tasks
 
 app = typer.Typer(
     name="ds-agent",
@@ -53,7 +54,12 @@ def doctor() -> None:
         pass
 
     csv_count = len(list(DATA_RAW_DIR.glob("*.csv"))) if DATA_RAW_DIR.exists() else 0
-    eval_exists = EVAL_TASKS_PATH.exists()
+    eval_tasks = load_eval_tasks(EVAL_TASKS_DIR)
+    eval_summary = (
+        f"{len(eval_tasks)} loaded"
+        if eval_tasks
+        else "0 tasks (add under data/eval_tasks/)"
+    )
 
     table = Table(title="ds-agent doctor", show_header=True)
     table.add_column("Check", style="bold")
@@ -71,7 +77,7 @@ def doctor() -> None:
         else "missing",
     )
     table.add_row("Olist CSVs (data/raw)", f"{csv_count}/9 present")
-    table.add_row("Eval tasks (data/eval_tasks.json)", "present" if eval_exists else "not created yet")
+    table.add_row("Eval tasks (data/eval_tasks)", eval_summary)
 
     console.print(table)
 

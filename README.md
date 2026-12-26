@@ -25,7 +25,7 @@ uv run ds-agent doctor                    # verify env, Langfuse health, and dat
 
 `data/raw/` and `storage/` are gitignored and regenerated locally.
 
-## Evaluation Leaderboard (`data/eval_tasks.json`)
+## Evaluation Leaderboard (`data/eval_tasks/`)
 
 | Version | Pass Rate (Det.) | Groundedness | Methodology | Coverage | Avg Turns | Latency |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
