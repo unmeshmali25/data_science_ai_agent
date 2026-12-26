@@ -17,9 +17,10 @@ See [NOTES.md](NOTES.md) for the PR log, mental models, and pre-implementation h
 
 ```bash
 uv sync
-cp .env.example .env            # add your OPENROUTER_API_KEY
-docker compose up -d            # starts local Langfuse UI at http://localhost:3000
-uv run ds-agent doctor          # verify env, Langfuse health, and dataset files
+cp .env.example .env                      # add your OPENROUTER_API_KEY
+uv run python scripts/fetch_olist.py      # downloads & verifies all 9 Olist CSVs into data/raw/
+docker compose up -d                      # starts local Langfuse UI at http://localhost:3000
+uv run ds-agent doctor                    # verify env, Langfuse health, and dataset files
 ```
 
 `data/raw/` and `storage/` are gitignored and regenerated locally.

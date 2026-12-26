@@ -12,3 +12,14 @@ Brief log of each PR, mental models, and pre-implementation hypotheses. Updated 
   - **Subtle tracing pitfall verified in `openai-agents==0.30.0`:** Calling `set_tracing_disabled(True)` shuts off *all* trace processors globally—including OpenInference! Instead, when Langfuse is off we clear processors via `set_trace_processors([])`, and when Langfuse is enabled we call `set_tracing_disabled(False)` + `OpenAIAgentsInstrumentor().instrument(exclusive_processor=True)` which *replaces* OpenAI's default cloud exporter so 100% of spans route solely to local Langfuse.
   - **OpenInference (`OpenAIAgentsInstrumentor`) + Langfuse** attaches at the OpenTelemetry layer, capturing nested agent turns, tool calls, code inputs/outputs, handoffs, token counts, and latency directly to `http://localhost:3000` (local ClickHouse + Postgres + MinIO).
   - **Flight recorder vs. git-tracked leaderboard:** Langfuse holds full interactive multi-turn traces for debugging; `results/<version>.json` stores compact, deterministic eval snapshots committed to git for side-by-side comparison across PRs.
+
+## PR #2 — `feat/fetch-olist-dataset`
+- Added `scripts/fetch_olist.py` (`--force`, `--verify-only`, `--base-url`, atomic write via temp file + `os.replace`, CSV header & non-LFS/HTML checks, pinned SHA-256 checksums, primary official `olist/work-at-olist-data` GitHub mirror with Hugging Face LFS-resolved fallback) downloading all 9 Olist CSVs (`1,550,922` rows, `~119.36 MB`) into gitignored `data/raw/`.
+- **Verified Olist schema & real-world DS traps profiled via DuckDB:**
+  - **Orders (`99,441` rows, `2016-09-04` to `2018-10-17`):** `96,478` delivered, `1,107` shipped, `625` canceled, `609` unavailable, `314` invoiced, `301` processing, `5` created, `2` approved.
+  - **Customer identity trap:** `99,441` distinct `customer_id`s (1 per order) vs. **`96,096`** distinct `customer_unique_id`s — naive repeat-purchase queries on `customer_id` return `0%`.
+  - **Many-to-many join fan-out:** `order_items` (`112,650` rows) × `order_payments` (`103,886` rows) has **`275` orders with both >1 item and >1 payment** (plus thousands of 1:N rows), so naive three-way joins silently inflate GMV and payment totals.
+  - **Geolocation explosion:** `1,000,163` rows across only **`19,015`** distinct zip prefixes (~52.6× fan-out if joined raw without aggregating by zip prefix).
+  - **Category null/translation gaps:** `610` products have `NULL` category and **`13`** products have Portuguese categories missing from `product_category_name_translation.csv` (`71` rows), so an `INNER JOIN` silently drops valid orders.
+  - **Non-unique review keys:** `order_reviews` (`99,224` rows) has only **`98,410`** distinct `review_id`s and **`98,673`** distinct `order_id`s (neither column is a 1:1 primary key).
+
