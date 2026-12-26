@@ -16,9 +16,9 @@ import httpx
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "data" / "raw"
 
+OLIST_COMMIT_SHA = "d9e49802f3e92d09ee94ab9ccc5e457f207a8959"
 DEFAULT_MIRRORS: tuple[str, ...] = (
-    "https://raw.githubusercontent.com/olist/work-at-olist-data/master/datasets",
-    "https://huggingface.co/datasets/miminmoons/olist-ecommerce-for-delivery-and-review-prediction/resolve/main/data",
+    f"https://raw.githubusercontent.com/olist/work-at-olist-data/{OLIST_COMMIT_SHA}/datasets",
 )
 
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
@@ -167,7 +167,10 @@ def is_valid_csv(path: Path, spec: TableSpec) -> bool:
         head = fh.read(len(LFS_POINTER_PREFIX) + 16)
     if head.startswith(LFS_POINTER_PREFIX) or head.lstrip().startswith(b"<"):
         return False
-    header = parse_header(path)
+    try:
+        header = parse_header(path)
+    except (UnicodeDecodeError, csv.Error, OSError):
+        return False
     if not set(spec.required_columns).issubset(set(header)):
         return False
     return spec.expected_sha256 is None or file_sha256(path) == spec.expected_sha256
@@ -205,12 +208,27 @@ def _download_from_url(client: httpx.Client, url: str, dest: Path, spec: TableSp
                 for chunk in chunks:
                     fh.write(chunk)
 
-            if not is_valid_csv(tmp_path, spec):
+            try:
                 actual_header = parse_header(tmp_path)
+            except (UnicodeDecodeError, csv.Error) as exc:
                 raise RuntimeError(
-                    f"Downloaded {dest.name} from {url} failed validation "
-                    f"(header={actual_header[:6]}, expected subset={spec.required_columns[:4]})"
+                    f"Corrupt or unreadable CSV for {dest.name} from {url}: {exc}"
+                ) from exc
+
+            if not set(spec.required_columns).issubset(set(actual_header)):
+                raise RuntimeError(
+                    f"Downloaded {dest.name} from {url} has unexpected header "
+                    f"(got={actual_header[:6]}, expected subset={spec.required_columns[:4]})"
                 )
+
+            if spec.expected_sha256 is not None:
+                actual_sha256 = file_sha256(tmp_path)
+                if actual_sha256 != spec.expected_sha256:
+                    raise RuntimeError(
+                        f"SHA-256 mismatch for {dest.name} from {url}: "
+                        f"expected {spec.expected_sha256}, got {actual_sha256}"
+                    )
+
             os.replace(tmp_path, dest)
         except Exception:
             tmp_path.unlink(missing_ok=True)
@@ -229,7 +247,7 @@ def download_table(
         try:
             _download_from_url(client, url, dest, spec)
             return url
-        except (httpx.HTTPError, OSError, RuntimeError) as exc:
+        except (httpx.HTTPError, OSError, RuntimeError, UnicodeDecodeError, csv.Error) as exc:
             errors.append(f"{base}: {exc}")
     joined = "; ".join(errors)
     raise RuntimeError(f"All mirrors failed for {spec.filename}: {joined}")
@@ -275,14 +293,15 @@ def fetch_olist(
     return checksums
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--force",
         action="store_true",
         help="Re-download CSVs even if valid files already exist.",
     )
-    parser.add_argument(
+    mode.add_argument(
         "--verify-only",
         action="store_true",
         help="Verify existing local CSVs without downloading.",
@@ -293,7 +312,7 @@ def main() -> int:
         default=None,
         help="Optional single base URL override containing all 9 Olist CSV files.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     mirrors = (args.base_url,) if args.base_url else DEFAULT_MIRRORS
     try:
