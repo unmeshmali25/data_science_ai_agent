@@ -29,4 +29,8 @@ Brief log of each PR, mental models, and pre-implementation hypotheses. Updated 
 - **Eval-task design rule (no spoon-feeding):** Prompts omit table names, column names, filter clauses, and trap hints so the agent must discover schemas and surface data-quality anomalies itself; prompts only state genuine business definitions needed for fair deterministic grading (e.g., delivered orders, exact fractional days).
 - Added **`t01`** (`descriptive_eda` — *Delivery Lead Time & Late-Delivery Rate*): `99,441` total orders, `96,478` delivered (`8` missing delivery timestamps → `96,470` valid), mean `12.5582`d, median `10.2175`d, p90 `23.0964`d, `7,826` late (`8.1124%`), plus `6` canceled orders carrying non-null delivery dates.
 
+## PR #4 (stacked on PR #3) — `feat/eval-eda-t02`
+- Added **`t02`** (`descriptive_eda` — *Order Volume Seasonality & YoY Growth*): peak month `2017-11` (`7,544` orders), peak day `2017-11-24` Black Friday (`1,176` orders), apples-to-apples Jan–Aug YoY growth `22,968 → 53,991` (`+135.07%`), catching naive full-year distortion (`+19.76%`) and sparse/truncated boundaries (`2016` `329` orders with `2016-11` absent; `2018-09`/`2018-10` `20` orders, `0` delivered).
+
+
 
