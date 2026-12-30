@@ -1,0 +1,109 @@
+{
+  "id": "t04",
+  "category": "join_and_hygiene_trap",
+  "title": "True Repeat-Customer Rate & Revenue Share",
+  "question": "Across the full dataset, for delivered Olist orders, measure customer retention: how many unique individual customers purchased, how many were repeat buyers (2+ delivered orders) and what percentage is that, what is the maximum number of delivered orders by a single customer, and what share of delivered orders and delivered item price revenue (excluding freight) came from repeat buyers? Flag any data-quality issues that affect the calculation.",
+  "tables_used": [
+    "olist_orders_dataset.csv",
+    "olist_customers_dataset.csv",
+    "olist_order_items_dataset.csv"
+  ],
+  "ground_truth": {
+    "delivered_orders": 96478,
+    "unique_delivered_customers": 93358,
+    "repeat_delivered_customers": 2801,
+    "repeat_customer_rate_pct": 3.0003,
+    "max_delivered_orders_per_customer": 15,
+    "repeat_customer_delivered_orders": 5921,
+    "repeat_customer_order_share_pct": 6.1372,
+    "total_delivered_item_revenue": 13221498.11,
+    "repeat_customer_item_revenue": 728408.75,
+    "repeat_customer_item_revenue_share_pct": 5.5093,
+    "naive_customer_id_repeat_count": 0
+  },
+  "deterministic_checks": [
+    {
+      "name": "delivered_orders",
+      "expected": 96478,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "unique_delivered_customers",
+      "expected": 93358,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "customers"
+    },
+    {
+      "name": "repeat_delivered_customers",
+      "expected": 2801,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "customers"
+    },
+    {
+      "name": "repeat_customer_rate_pct",
+      "expected": 3.0003,
+      "kind": "float_tol",
+      "tolerance": 0.05,
+      "unit": "percent"
+    },
+    {
+      "name": "max_delivered_orders_per_customer",
+      "expected": 15,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "repeat_customer_delivered_orders",
+      "expected": 5921,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "repeat_customer_order_share_pct",
+      "expected": 6.1372,
+      "kind": "float_tol",
+      "tolerance": 0.05,
+      "unit": "percent"
+    },
+    {
+      "name": "total_delivered_item_revenue",
+      "expected": 13221498.11,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "BRL"
+    },
+    {
+      "name": "repeat_customer_item_revenue",
+      "expected": 728408.75,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "BRL"
+    },
+    {
+      "name": "repeat_customer_item_revenue_share_pct",
+      "expected": 5.5093,
+      "kind": "float_tol",
+      "tolerance": 0.05,
+      "unit": "percent"
+    }
+  ],
+  "expected_points": [
+    "Identifies 93,358 unique individual delivered customers, 2,801 repeat buyers (3.00%), and a maximum of 15 delivered orders by a single customer.",
+    "Reports that repeat buyers placed 5,921 of 96,478 delivered orders (6.14% order share).",
+    "Reports that repeat buyers generated R$ 728,408.75 of R$ 13,221,498.11 delivered item price revenue (5.51% revenue share, excluding freight), noting this is slightly below their 6.14% order share.",
+    "Flags the customer identity schema quirk: customer_id is minted per order (naive grouping yields 96,478 customers and 0 repeat buyers / 0.00%), so true individual retention requires joining to customer_unique_id."
+  ],
+  "traps_and_edge_cases": [
+    "Grouping orders by customer_id without inspecting olist_customers_dataset.csv yields 96,478 unique customers and 0 repeat buyers (0.00%).",
+    "Forgetting to filter to order_status == 'delivered' shifts the counts to 96,096 unique customers and 2,997 repeat buyers (3.12%).",
+    "Counting order_items rows instead of distinct order_id inflates delivered order counts per customer (multi-item orders look like repeat purchases).",
+    "Joining order_payments directly with order_items causes many-to-many fan-out on multi-item multi-payment orders; item price revenue must be aggregated from order_items alone."
+  ],
+  "reference_sql": "WITH deliv_cust AS (SELECT c.customer_unique_id, COUNT(DISTINCT o.order_id) AS n_orders FROM read_csv_auto('{data_raw_dir}/olist_orders_dataset.csv') o JOIN read_csv_auto('{data_raw_dir}/olist_customers_dataset.csv') c USING (customer_id) WHERE o.order_status = 'delivered' GROUP BY 1), deliv_items AS (SELECT o.order_id, c.customer_unique_id, SUM(oi.price) AS order_item_rev FROM read_csv_auto('{data_raw_dir}/olist_orders_dataset.csv') o JOIN read_csv_auto('{data_raw_dir}/olist_customers_dataset.csv') c USING (customer_id) JOIN read_csv_auto('{data_raw_dir}/olist_order_items_dataset.csv') oi USING (order_id) WHERE o.order_status = 'delivered' GROUP BY 1, 2), naive_cust AS (SELECT o.customer_id, COUNT(DISTINCT o.order_id) AS n_orders FROM read_csv_auto('{data_raw_dir}/olist_orders_dataset.csv') o WHERE o.order_status = 'delivered' GROUP BY 1) SELECT (SELECT COUNT(*) FROM read_csv_auto('{data_raw_dir}/olist_orders_dataset.csv') WHERE order_status = 'delivered') AS delivered_orders, (SELECT COUNT(*) FROM deliv_cust) AS unique_delivered_customers, (SELECT COUNT(*) FROM deliv_cust WHERE n_orders >= 2) AS repeat_delivered_customers, ROUND(100.0 * (SELECT COUNT(*) FROM deliv_cust WHERE n_orders >= 2) / (SELECT COUNT(*) FROM deliv_cust), 4) AS repeat_customer_rate_pct, (SELECT MAX(n_orders) FROM deliv_cust) AS max_delivered_orders_per_customer, (SELECT SUM(n_orders) FROM deliv_cust WHERE n_orders >= 2) AS repeat_customer_delivered_orders, ROUND(100.0 * (SELECT SUM(n_orders) FROM deliv_cust WHERE n_orders >= 2) / (SELECT SUM(n_orders) FROM deliv_cust), 4) AS repeat_customer_order_share_pct, ROUND((SELECT SUM(order_item_rev) FROM deliv_items), 2) AS total_delivered_item_revenue, ROUND((SELECT SUM(di.order_item_rev) FROM deliv_items di JOIN deliv_cust dc USING (customer_unique_id) WHERE dc.n_orders >= 2), 2) AS repeat_customer_item_revenue, ROUND(100.0 * (SELECT SUM(di.order_item_rev) FROM deliv_items di JOIN deliv_cust dc USING (customer_unique_id) WHERE dc.n_orders >= 2) / (SELECT SUM(order_item_rev) FROM deliv_items), 4) AS repeat_customer_item_revenue_share_pct, (SELECT COUNT(*) FROM naive_cust WHERE n_orders >= 2) AS naive_customer_id_repeat_count"
+}

@@ -27,6 +27,11 @@ Brief log of each PR, mental models, and pre-implementation hypotheses. Updated 
 ## PR #3 — `feat/eval-eda-t01`
 - Introduced per-file evaluation task storage under `data/eval_tasks/<category>/<id>_<slug>.json` with Pydantic validation (`src/ds_agent/eval_tasks.py`) and live DuckDB ground-truth verification tests (`tests/test_eval_tasks.py`).
 - **Eval-task design rule (no spoon-feeding):** Prompts omit table names, column names, filter clauses, and trap hints so the agent must discover schemas and surface data-quality anomalies itself; prompts only state genuine business definitions needed for fair deterministic grading (e.g., delivered orders, exact fractional days).
+- **Mental model (single JSON file per task, `reference_sql`, and DuckDB, `t01` example):**
+  - **One file, two audiences:** Both question and answer key live in `data/eval_tasks/descriptive_eda/t01_delivery_lead_time.json` (not two separate files). The agent sees only `question`. The evaluator and tests read the rest: `ground_truth` (e.g., `mean_delivery_days: 12.5582`, `late_orders: 7826`), `deterministic_checks` (tolerances), `expected_points` (LLM judge rubric), `traps_and_edge_cases`, and `reference_sql`. One file per task avoids filename drift and keeps stacked PR diffs isolated.
+  - **Why `reference_sql`:** It is the executable proof behind `ground_truth`. Without it, stored numbers could silently harbor typos or unclear definitions. `tests/test_eval_tasks.py` runs `t01`'s `reference_sql` against `data/raw/olist_orders_dataset.csv` and asserts every returned column matches `ground_truth` (`total_orders == 99441`, `delivered_missing_timestamp_orders == 8`, `late_delivery_pct == 8.1124`). The agent never sees it.
+  - **Why DuckDB:** In-process with zero server setup, querying raw CSVs directly via `read_csv_auto(...)`, so the full proof fits in one readable SQL string inside the JSON instead of embedded multi-line Python. It also makes edge-case definitions explicit (`EXTRACT(EPOCH FROM ...) / 86400.0` for fractional days; `order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL` for the `96,470` denominator). DuckDB only verifies our answer key; the agent itself is free to use pandas, DuckDB, or plain Python.
+  - **Why grade output numbers instead of matching SQL strings:** Many valid SQL queries or pandas/Python scripts reach the same answer, so comparing final numbers (via `deterministic_checks`) plus rubric reasoning avoids falsely failing valid approaches that differ in syntax or tooling.
 - Added **`t01`** (`descriptive_eda` — *Delivery Lead Time & Late-Delivery Rate*): `99,441` total orders, `96,478` delivered (`8` missing delivery timestamps → `96,470` valid), mean `12.5582`d, median `10.2175`d, p90 `23.0964`d, `7,826` late (`8.1124%`), plus `6` canceled orders carrying non-null delivery dates.
 
 ## PR #4 (stacked on PR #3) — `feat/eval-eda-t02`
@@ -34,6 +39,13 @@ Brief log of each PR, mental models, and pre-implementation hypotheses. Updated 
 
 ## PR #5 (stacked on PR #4) — `feat/eval-eda-t03`
 - Added **`t03`** (`descriptive_eda` — *Top Product Categories by Revenue & Freight Burden*, completing the 3-task `descriptive_eda` stack): delivered item revenue `R$ 13,221,498.11` (`110,197` items), ranked `#1 health_beauty` (`9.33%`, freight/price `14.53%`), `#2 watches_gifts` (`8.82%`, `8.42%`), `#3 bed_bath_table` (`7.74%`, `19.72%`), combined top-3 share `25.89%`, catching `1,559` unmapped items (`1,537` null + `22` untranslated Portuguese, `R$ 175,967.21`) that an `INNER JOIN` silently drops.
+
+## PR #6 — `feat/eval-eda-t02` -> `main`
+- Landed `t02` and `t03` onto `main` after PRs #4 and #5 merged into their stacked base branches.
+
+## PR #7 — `feat/eval-join-t04`
+- Added **`t04`** (`join_and_hygiene_trap` — *True Repeat-Customer Rate & Revenue Share*): `93,358` unique delivered buyers (`customer_unique_id`), `2,801` repeat buyers (`3.0003%`), max `15` delivered orders, `5,921` repeat orders (`6.1372%` share), `R$ 728,408.75` repeat item revenue (`5.5093%` share), catching the per-order `customer_id` identity quirk (`0` repeat buyers if grouped naively).
+
 
 
 
