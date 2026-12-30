@@ -1,0 +1,94 @@
+{
+  "id": "t06",
+  "category": "join_and_hygiene_trap",
+  "title": "Geolocation Shipping Distance & Same-State Share",
+  "question": "Across the full dataset, for delivered items, compute the straight-line (Haversine) distance in kilometers from seller to customer using each zip code's median latitude and longitude, and report the number of delivered items, how many items match both zip coordinates, the median and mean shipping distance, and the count and share of delivered items shipped within the same state. Flag any data-quality issues that affect the calculation.",
+  "tables_used": [
+    "olist_orders_dataset.csv",
+    "olist_order_items_dataset.csv",
+    "olist_customers_dataset.csv",
+    "olist_sellers_dataset.csv",
+    "olist_geolocation_dataset.csv"
+  ],
+  "ground_truth": {
+    "delivered_items": 110197,
+    "geo_rows": 1000163,
+    "geo_distinct_zips": 19015,
+    "missing_customer_zip_items": 289,
+    "missing_seller_zip_items": 250,
+    "missing_either_zip_items": 538,
+    "matched_items": 109659,
+    "median_distance_km": 431.8575,
+    "mean_distance_km": 596.1858,
+    "same_state_items": 39866,
+    "same_state_pct": 36.177,
+    "out_of_brazil_rows": 31,
+    "unpadded_string_matched_items": 53923
+  },
+  "deterministic_checks": [
+    {
+      "name": "delivered_items",
+      "expected": 110197,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "items"
+    },
+    {
+      "name": "matched_items",
+      "expected": 109659,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "items"
+    },
+    {
+      "name": "missing_either_zip_items",
+      "expected": 538,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "items"
+    },
+    {
+      "name": "median_distance_km",
+      "expected": 431.8575,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "km"
+    },
+    {
+      "name": "mean_distance_km",
+      "expected": 596.1858,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "km"
+    },
+    {
+      "name": "same_state_items",
+      "expected": 39866,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "items"
+    },
+    {
+      "name": "same_state_pct",
+      "expected": 36.177,
+      "kind": "float_tol",
+      "tolerance": 0.05,
+      "unit": "pct"
+    }
+  ],
+  "expected_points": [
+    "Reports 110,197 delivered items, with 109,659 matching both customer and seller zip coordinates (538 missing at least one: 289 missing customer zip, 250 missing seller zip, 1 missing both; dropping out-of-Brazil coordinates drops 1 additional matched item to 109,658).",
+    "Reports a median seller-to-customer Haversine distance of ~431.86 km and a mean distance of ~596.19 km (~595.95 km if the 31 non-Brazil coordinate rows are excluded).",
+    "Reports 39,866 delivered items (36.18%) shipped within the same state.",
+    "Deduplicates olist_geolocation_dataset (1,000,163 rows across 19,015 zip prefixes, ~52.6x fan-out) to one centroid per zip prefix before joining, and normalizes zip prefix types/leading zeros (VARCHAR vs BIGINT).",
+    "Flags coordinate outliers outside Brazil (31 rows across 20 zip prefixes, separate from 11 valid Fernando de Noronha rows at zip 53990 around -3.85, -32.42) and unmatched zip prefixes."
+  ],
+  "traps_and_edge_cases": [
+    "Joining delivered items directly to raw olist_geolocation_dataset on both customer and seller zip prefixes explodes 110,197 rows into ~2.47 billion rows (2,465,409,756 left-joined).",
+    "DuckDB infers geolocation_zip_code_prefix as 5-char VARCHAR while customer_zip_code_prefix and seller_zip_code_prefix infer as BIGINT (4 to 5 digits); casting customer/seller zips to VARCHAR without zero-padding drops matching items to 53,923 (-50.8%).",
+    "31 geolocation rows across 20 zip prefixes fall outside Brazil's bounds (lat < -34 or > 5.5, lng < -74 or > -32); 11 additional rows with lng > -34 are valid Fernando de Noronha coordinates (zip 53990, ~ -3.85, -32.42). Four zips (18243, 78131, 83252, 95130) lose all rows if outliers are filtered, dropping 1 delivered customer match (109,658 matched, mean 595.9457 km).",
+    "In DuckDB, LEAST(1.0, NULL) evaluates to 1.0 instead of NULL, so Haversine expressions must guard cg.zip IS NOT NULL AND sg.zip IS NOT NULL to avoid turning 538 missing matches into ~20,015 km antipodal distances.",
+    "Same-state share uses customer_state = seller_state across all 110,197 delivered items (no states are null), not just the 109,659 geo-matched subset."
+  ],
+  "reference_sql": "WITH raw_geo AS (SELECT geolocation_zip_code_prefix, geolocation_lat, geolocation_lng FROM read_csv_auto('{data_raw_dir}/olist_geolocation_dataset.csv')), geo AS (SELECT geolocation_zip_code_prefix AS zip, MEDIAN(geolocation_lat) AS lat, MEDIAN(geolocation_lng) AS lng FROM raw_geo GROUP BY 1), items AS (SELECT c.customer_state, s.seller_state, CAST(c.customer_zip_code_prefix AS VARCHAR) AS cz_raw, CAST(s.seller_zip_code_prefix AS VARCHAR) AS sz_raw, cg.zip IS NOT NULL AS has_c, sg.zip IS NOT NULL AS has_s, cg.lat AS clat, cg.lng AS clng, sg.lat AS slat, sg.lng AS slng FROM read_csv_auto('{data_raw_dir}/olist_orders_dataset.csv') o JOIN read_csv_auto('{data_raw_dir}/olist_order_items_dataset.csv') oi ON o.order_id = oi.order_id JOIN read_csv_auto('{data_raw_dir}/olist_customers_dataset.csv') c ON o.customer_id = c.customer_id JOIN read_csv_auto('{data_raw_dir}/olist_sellers_dataset.csv') s ON oi.seller_id = s.seller_id LEFT JOIN geo cg ON LPAD(CAST(c.customer_zip_code_prefix AS VARCHAR), 5, '0') = cg.zip LEFT JOIN geo sg ON LPAD(CAST(s.seller_zip_code_prefix AS VARCHAR), 5, '0') = sg.zip WHERE o.order_status = 'delivered'), dists AS (SELECT *, CASE WHEN has_c AND has_s THEN 2 * 6371.0 * ASIN(SQRT(LEAST(1.0, POWER(SIN(RADIANS(clat - slat) / 2), 2) + COS(RADIANS(slat)) * COS(RADIANS(clat)) * POWER(SIN(RADIANS(clng - slng) / 2), 2)))) END AS dist_km FROM items) SELECT COUNT(*) AS delivered_items, (SELECT COUNT(*) FROM raw_geo) AS geo_rows, (SELECT COUNT(*) FROM geo) AS geo_distinct_zips, COUNT(*) FILTER (WHERE NOT has_c) AS missing_customer_zip_items, COUNT(*) FILTER (WHERE NOT has_s) AS missing_seller_zip_items, COUNT(*) FILTER (WHERE NOT has_c OR NOT has_s) AS missing_either_zip_items, COUNT(dist_km) AS matched_items, ROUND(MEDIAN(dist_km), 4) AS median_distance_km, ROUND(AVG(dist_km), 4) AS mean_distance_km, COUNT(*) FILTER (WHERE customer_state = seller_state) AS same_state_items, ROUND(100.0 * COUNT(*) FILTER (WHERE customer_state = seller_state) / COUNT(*), 4) AS same_state_pct, (SELECT COUNT(*) FROM raw_geo WHERE geolocation_lat < -34 OR geolocation_lat > 5.5 OR geolocation_lng < -74 OR geolocation_lng > -32) AS out_of_brazil_rows, (SELECT COUNT(*) FROM items WHERE cz_raw IN (SELECT zip FROM geo) AND sz_raw IN (SELECT zip FROM geo)) AS unpadded_string_matched_items FROM dists"
+}
