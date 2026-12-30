@@ -24,3 +24,9 @@ Brief log of each PR, mental models, and pre-implementation hypotheses. Updated 
   - **Category null/translation gaps:** `610` products have `NULL` category and **`13`** products have Portuguese categories missing from `product_category_name_translation.csv` (`71` rows), so an `INNER JOIN` silently drops valid orders.
   - **Non-unique review keys:** `order_reviews` (`99,224` rows) has only **`98,410`** distinct `review_id`s and **`98,673`** distinct `order_id`s (neither column is a 1:1 primary key).
 
+## PR #3 — `feat/eval-eda-t01`
+- Introduced per-file evaluation task storage under `data/eval_tasks/<category>/<id>_<slug>.json` with Pydantic validation (`src/ds_agent/eval_tasks.py`) and live DuckDB ground-truth verification tests (`tests/test_eval_tasks.py`).
+- **Eval-task design rule (no spoon-feeding):** Prompts omit table names, column names, filter clauses, and trap hints so the agent must discover schemas and surface data-quality anomalies itself; prompts only state genuine business definitions needed for fair deterministic grading (e.g., delivered orders, exact fractional days).
+- Added **`t01`** (`descriptive_eda` — *Delivery Lead Time & Late-Delivery Rate*): `99,441` total orders, `96,478` delivered (`8` missing delivery timestamps → `96,470` valid), mean `12.5582`d, median `10.2175`d, p90 `23.0964`d, `7,826` late (`8.1124%`), plus `6` canceled orders carrying non-null delivery dates.
+
+

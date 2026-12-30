@@ -1,0 +1,92 @@
+{
+  "id": "t01",
+  "category": "descriptive_eda",
+  "title": "Delivery Lead Time & Late-Delivery Rate",
+  "question": "Give me a delivery performance summary for delivered Olist orders: how many total orders were placed vs. delivered, what are the mean, median, and 90th-percentile delivery times from purchase to customer delivery (in exact fractional days), what count and share arrived after the estimated delivery date, and what does the mean vs. median gap indicate? Flag any data-quality issues that affect the calculation.",
+  "tables_used": [
+    "olist_orders_dataset.csv"
+  ],
+  "ground_truth": {
+    "total_orders": 99441,
+    "delivered_orders": 96478,
+    "delivered_missing_timestamp_orders": 8,
+    "delivered_valid_timestamp_orders": 96470,
+    "non_delivered_with_delivery_timestamp": 6,
+    "mean_delivery_days": 12.5582,
+    "median_delivery_days": 10.2175,
+    "p90_delivery_days": 23.0964,
+    "late_orders": 7826,
+    "late_delivery_pct": 8.1124
+  },
+  "deterministic_checks": [
+    {
+      "name": "total_orders",
+      "expected": 99441,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "delivered_orders",
+      "expected": 96478,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "delivered_missing_timestamp_orders",
+      "expected": 8,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "mean_delivery_days",
+      "expected": 12.5582,
+      "kind": "float_tol",
+      "tolerance": 0.05,
+      "unit": "days"
+    },
+    {
+      "name": "median_delivery_days",
+      "expected": 10.2175,
+      "kind": "float_tol",
+      "tolerance": 0.05,
+      "unit": "days"
+    },
+    {
+      "name": "p90_delivery_days",
+      "expected": 23.0964,
+      "kind": "float_tol",
+      "tolerance": 0.05,
+      "unit": "days"
+    },
+    {
+      "name": "late_orders",
+      "expected": 7826,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "late_delivery_pct",
+      "expected": 8.1124,
+      "kind": "float_tol",
+      "tolerance": 0.05,
+      "unit": "percent"
+    }
+  ],
+  "expected_points": [
+    "Reports 99,441 total orders and 96,478 delivered orders, flagging the 8 delivered orders missing a customer delivery timestamp (leaving 96,470 valid delivered orders).",
+    "Reports exact fractional-day delivery lead times of ~12.56 days (mean), ~10.22 days (median), and ~23.10 days (90th percentile).",
+    "Reports 7,826 delivered orders arriving strictly after the estimated delivery date (~8.11% of the 96,470 delivered orders with valid timestamps).",
+    "Explains that mean exceeding median by ~2.34 days (with a ~23.1-day p90) reflects a right-skewed distribution with a long tail of slow deliveries."
+  ],
+  "traps_and_edge_cases": [
+    "8 rows have order_status == 'delivered' but NULL order_delivered_customer_date (valid denominator is 96,470, not 96,478).",
+    "6 canceled (non-delivered) orders still contain a non-null order_delivered_customer_date; filtering only by notna() without checking order_status silently includes them (96,476 rows).",
+    "Using pandas .dt.days truncates fractional days to integers (mean ~12.09d instead of 12.56d).",
+    "Bonus hygiene signal: 23 delivered orders show customer delivery preceding carrier handoff, and 14 lack order_approved_at."
+  ],
+  "reference_sql": "SELECT COUNT(*) AS total_orders, COUNT(*) FILTER (WHERE order_status = 'delivered') AS delivered_orders, COUNT(*) FILTER (WHERE order_status = 'delivered' AND order_delivered_customer_date IS NULL) AS delivered_missing_timestamp_orders, COUNT(*) FILTER (WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL) AS delivered_valid_timestamp_orders, COUNT(*) FILTER (WHERE order_status != 'delivered' AND order_delivered_customer_date IS NOT NULL) AS non_delivered_with_delivery_timestamp, ROUND(AVG(EXTRACT(EPOCH FROM (order_delivered_customer_date - order_purchase_timestamp)) / 86400.0) FILTER (WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL), 4) AS mean_delivery_days, ROUND(MEDIAN(EXTRACT(EPOCH FROM (order_delivered_customer_date - order_purchase_timestamp)) / 86400.0) FILTER (WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL), 4) AS median_delivery_days, ROUND(PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (order_delivered_customer_date - order_purchase_timestamp)) / 86400.0) FILTER (WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL), 4) AS p90_delivery_days, COUNT(*) FILTER (WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL AND order_delivered_customer_date > order_estimated_delivery_date) AS late_orders, ROUND(100.0 * COUNT(*) FILTER (WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL AND order_delivered_customer_date > order_estimated_delivery_date) / COUNT(*) FILTER (WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL), 4) AS late_delivery_pct FROM read_csv_auto('{data_raw_dir}/olist_orders_dataset.csv')"
+}

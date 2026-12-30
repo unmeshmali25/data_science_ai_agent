@@ -17,7 +17,7 @@ from openai import AsyncOpenAI, OpenAI
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_ROOT / "data"
 DATA_RAW_DIR = DATA_DIR / "raw"
-EVAL_TASKS_PATH = DATA_DIR / "eval_tasks.json"
+EVAL_TASKS_DIR = DATA_DIR / "eval_tasks"
 RESULTS_DIR = PROJECT_ROOT / "results"
 STORAGE_DIR = PROJECT_ROOT / "storage"
 
