@@ -35,6 +35,13 @@ Brief log of each PR, mental models, and pre-implementation hypotheses. Updated 
 ## PR #5 (stacked on PR #4) — `feat/eval-eda-t03`
 - Added **`t03`** (`descriptive_eda` — *Top Product Categories by Revenue & Freight Burden*, completing the 3-task `descriptive_eda` stack): delivered item revenue `R$ 13,221,498.11` (`110,197` items), ranked `#1 health_beauty` (`9.33%`, freight/price `14.53%`), `#2 watches_gifts` (`8.82%`, `8.42%`), `#3 bed_bath_table` (`7.74%`, `19.72%`), combined top-3 share `25.89%`, catching `1,559` unmapped items (`1,537` null + `22` untranslated Portuguese, `R$ 175,967.21`) that an `INNER JOIN` silently drops.
 
+## PR #6 — `feat/eval-eda-t02` -> `main`
+- Landed `t02` and `t03` onto `main` after PRs #4 and #5 merged into their stacked base branches.
+
+## PR #7 — `feat/eval-join-t04`
+- Added **`t04`** (`join_and_hygiene_trap` — *True Repeat-Customer Rate & Revenue Share*): `93,358` unique delivered buyers (`customer_unique_id`), `2,801` repeat buyers (`3.0003%`), max `15` delivered orders, `5,921` repeat orders (`6.1372%` share), `R$ 728,408.75` repeat item revenue (`5.5093%` share), catching the per-order `customer_id` identity quirk (`0` repeat buyers if grouped naively).
+
+
 
 
 
