@@ -2,7 +2,7 @@
   "id": "t04",
   "category": "join_and_hygiene_trap",
   "title": "True Repeat-Customer Rate & Revenue Share",
-  "question": "For delivered Olist orders, measure customer retention: how many unique individual customers purchased, how many were repeat buyers (2+ delivered orders) and what percentage is that, what is the maximum number of delivered orders by a single customer, and what share of delivered orders and delivered item price revenue (excluding freight) came from repeat buyers? Flag any schema quirk relevant to identifying unique customers.",
+  "question": "Across the full dataset, for delivered Olist orders, measure customer retention: how many unique individual customers purchased, how many were repeat buyers (2+ delivered orders) and what percentage is that, what is the maximum number of delivered orders by a single customer, and what share of delivered orders and delivered item price revenue (excluding freight) came from repeat buyers? Flag any schema quirk relevant to identifying unique customers.",
   "tables_used": [
     "olist_orders_dataset.csv",
     "olist_customers_dataset.csv",
