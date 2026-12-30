@@ -1,0 +1,94 @@
+{
+  "id": "t05",
+  "category": "join_and_hygiene_trap",
+  "title": "GMV vs. Payment Reconciliation",
+  "question": "Across the full dataset, for delivered Olist orders, reconcile total item GMV (item price plus freight) against total payments collected: report the number of delivered orders, total item price, total freight, total item GMV, total payments, the net difference (payments minus item GMV), and how many delivered orders differ by more than R$ 0.05 between payments and item GMV. Flag any data-quality issues that affect the calculation.",
+  "tables_used": [
+    "olist_orders_dataset.csv",
+    "olist_order_items_dataset.csv",
+    "olist_order_payments_dataset.csv"
+  ],
+  "ground_truth": {
+    "delivered_orders": 96478,
+    "delivered_no_payment_orders": 1,
+    "total_item_price": 13221498.11,
+    "total_freight": 2202965.54,
+    "total_item_gmv": 15424463.65,
+    "total_payment_value": 15422461.77,
+    "payment_minus_gmv": -2001.88,
+    "mismatch_orders_gt_5c": 320,
+    "mn_fanout_orders": 274,
+    "naive_item_gmv": 16119003.64,
+    "naive_payment_value": 19776160.44
+  },
+  "deterministic_checks": [
+    {
+      "name": "delivered_orders",
+      "expected": 96478,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "delivered_no_payment_orders",
+      "expected": 1,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "total_item_price",
+      "expected": 13221498.11,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "BRL"
+    },
+    {
+      "name": "total_freight",
+      "expected": 2202965.54,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "BRL"
+    },
+    {
+      "name": "total_item_gmv",
+      "expected": 15424463.65,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "BRL"
+    },
+    {
+      "name": "total_payment_value",
+      "expected": 15422461.77,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "BRL"
+    },
+    {
+      "name": "payment_minus_gmv",
+      "expected": -2001.88,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "BRL"
+    },
+    {
+      "name": "mismatch_orders_gt_5c",
+      "expected": 320,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    }
+  ],
+  "expected_points": [
+    "Reports 96,478 delivered orders with pre-aggregated item price R$ 13,221,498.11, freight R$ 2,202,965.54, and total item GMV R$ 15,424,463.65.",
+    "Reports total collected payments of R$ 15,422,461.77, a net difference of -R$ 2,001.88 (payments minus item GMV), and 320 delivered orders with an absolute mismatch exceeding R$ 0.05.",
+    "Flags the 1 delivered order missing payment records (bfbd0f9bdef84302105ad712db648a6c, R$ 143.46 GMV).",
+    "Avoids many-to-many join fan-out between order items and order payments (pre-aggregating each table to order_id before reconciling)."
+  ],
+  "traps_and_edge_cases": [
+    "Directly joining olist_order_items_dataset and olist_order_payments_dataset on order_id creates 115,035 rows (including 274 delivered orders with >1 item and >1 payment), inflating item GMV to R$ 16,119,003.64 (+4.5%) and payments to R$ 19,776,160.44 (+28.2%).",
+    "Using an INNER JOIN to payments drops delivered order bfbd0f9bdef84302105ad712db648a6c (3 items, R$ 134.97 price + R$ 8.49 freight = R$ 143.46 GMV) from item totals and mismatch counts.",
+    "Forgetting to filter to order_status == 'delivered' includes non-delivered orders, inflating totals above the delivered reconciliation."
+  ],
+  "reference_sql": "WITH deliv AS (SELECT order_id FROM read_csv_auto('{data_raw_dir}/olist_orders_dataset.csv') WHERE order_status = 'delivered'), items_agg AS (SELECT order_id, SUM(price) AS item_price, SUM(freight_value) AS freight_val, COUNT(*) AS n_items FROM read_csv_auto('{data_raw_dir}/olist_order_items_dataset.csv') JOIN deliv USING (order_id) GROUP BY 1), pay_agg AS (SELECT order_id, SUM(payment_value) AS pay_val, COUNT(*) AS n_pay FROM read_csv_auto('{data_raw_dir}/olist_order_payments_dataset.csv') JOIN deliv USING (order_id) GROUP BY 1), naive AS (SELECT SUM(oi.price + oi.freight_value) AS naive_item_gmv, SUM(op.payment_value) AS naive_payment_value FROM deliv o JOIN read_csv_auto('{data_raw_dir}/olist_order_items_dataset.csv') oi USING (order_id) JOIN read_csv_auto('{data_raw_dir}/olist_order_payments_dataset.csv') op USING (order_id)) SELECT (SELECT COUNT(*) FROM deliv) AS delivered_orders, (SELECT COUNT(*) FROM deliv WHERE order_id NOT IN (SELECT order_id FROM pay_agg)) AS delivered_no_payment_orders, ROUND((SELECT SUM(item_price) FROM items_agg), 2) AS total_item_price, ROUND((SELECT SUM(freight_val) FROM items_agg), 2) AS total_freight, ROUND((SELECT SUM(item_price + freight_val) FROM items_agg), 2) AS total_item_gmv, ROUND((SELECT SUM(pay_val) FROM pay_agg), 2) AS total_payment_value, ROUND((SELECT SUM(pay_val) FROM pay_agg) - (SELECT SUM(item_price + freight_val) FROM items_agg), 2) AS payment_minus_gmv, (SELECT COUNT(*) FROM items_agg i LEFT JOIN pay_agg p USING (order_id) WHERE ABS(COALESCE(p.pay_val, 0) - (i.item_price + i.freight_val)) > 0.05) AS mismatch_orders_gt_5c, (SELECT COUNT(*) FROM items_agg i JOIN pay_agg p USING (order_id) WHERE i.n_items > 1 AND p.n_pay > 1) AS mn_fanout_orders, ROUND((SELECT naive_item_gmv FROM naive), 2) AS naive_item_gmv, ROUND((SELECT naive_payment_value FROM naive), 2) AS naive_payment_value"
+}

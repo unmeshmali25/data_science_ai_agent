@@ -46,6 +46,10 @@ Brief log of each PR, mental models, and pre-implementation hypotheses. Updated 
 ## PR #7 — `feat/eval-join-t04`
 - Added **`t04`** (`join_and_hygiene_trap` — *True Repeat-Customer Rate & Revenue Share*): `93,358` unique delivered buyers (`customer_unique_id`), `2,801` repeat buyers (`3.0003%`), max `15` delivered orders, `5,921` repeat orders (`6.1372%` share), `R$ 728,408.75` repeat item revenue (`5.5093%` share), catching the per-order `customer_id` identity quirk (`0` repeat buyers if grouped naively).
 
+## PR #8 — `feat/eval-join-t05`
+- Added **`t05`** (`join_and_hygiene_trap`, *GMV vs. Payment Reconciliation*): `96,478` delivered orders, item price `R$ 13,221,498.11` + freight `R$ 2,202,965.54` = GMV `R$ 15,424,463.65`, payments `R$ 15,422,461.77` (net diff `-R$ 2,001.88`, `320` orders > `R$ 0.05` off, `1` delivered order missing payment worth `R$ 143.46`), catching naive item x payment join fan-out (`+28.2%` payment inflation to `R$ 19,776,160.44` across `274` M:N orders). Used `R$ 0.05` threshold so `DECIMAL(12,2)` and `float64` agree identically (`320` orders; `R$ 0.01` drifted across `363` to `445` due to IEEE-754 noise).
+
+
 
 
 
