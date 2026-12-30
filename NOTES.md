@@ -49,6 +49,10 @@ Brief log of each PR, mental models, and pre-implementation hypotheses. Updated 
 ## PR #8 — `feat/eval-join-t05`
 - Added **`t05`** (`join_and_hygiene_trap`, *GMV vs. Payment Reconciliation*): `96,478` delivered orders, item price `R$ 13,221,498.11` + freight `R$ 2,202,965.54` = GMV `R$ 15,424,463.65`, payments `R$ 15,422,461.77` (net diff `-R$ 2,001.88`, `320` orders > `R$ 0.05` off, `1` delivered order missing payment worth `R$ 143.46`), catching naive item x payment join fan-out (`+28.2%` payment inflation to `R$ 19,776,160.44` across `274` M:N orders). Used `R$ 0.05` threshold so `DECIMAL(12,2)` and `float64` agree identically (`320` orders; `R$ 0.01` drifted across `363` to `445` due to IEEE-754 noise).
 
+## PR #9 - `feat/eval-join-t06`
+- Added **`t06`** (`join_and_hygiene_trap`, *Geolocation Shipping Distance & Same-State Share*): `110,197` delivered items, `109,659` matched both per-zip median centroids (`538` missing at least one: `289` customer, `250` seller, `1` both), median Haversine `431.8575` km, mean `596.1858` km (`595.9457` km and `109,658` matched if the `31` non-Brazil coordinate rows are excluded, keeping `11` valid Fernando de Noronha rows at zip `53990`), and `39,866` same-state items (`36.177%`).
+- Catches 52.6x geolocation fan-out (`1,000,163` rows / `19,015` zips, ~`2.47B` rows if joined raw on both sides) and the `VARCHAR` vs `BIGINT` leading-zero mismatch (casting without zero-padding drops matches to `53,923`, `-50.8%`). Uses `tolerance: 1.0` on matched/missing counts and distances so both raw-median and outlier-filtered solutions pass.
+
 
 
 
