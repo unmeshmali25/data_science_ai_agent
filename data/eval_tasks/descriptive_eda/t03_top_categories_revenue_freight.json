@@ -1,0 +1,128 @@
+{
+  "id": "t03",
+  "category": "descriptive_eda",
+  "title": "Top Product Categories by Revenue & Freight Burden",
+  "question": "For delivered Olist orders, rank the top 3 product categories (using English category names) by total item price revenue (excluding freight). For each of the top 3, report item revenue, share of total delivered item revenue, and freight-to-price ratio (total freight divided by total item price). Also report the top 3 categories' combined revenue share across all delivered items, and flag any items lacking an English category mapping.",
+  "tables_used": [
+    "olist_orders_dataset.csv",
+    "olist_order_items_dataset.csv",
+    "olist_products_dataset.csv",
+    "product_category_name_translation.csv"
+  ],
+  "ground_truth": {
+    "total_delivered_item_rows": 110197,
+    "total_delivered_item_revenue": 13221498.11,
+    "rank1_category": "health_beauty",
+    "rank1_revenue": 1233131.72,
+    "rank1_share_pct": 9.33,
+    "rank1_freight_to_price_pct": 14.53,
+    "rank2_category": "watches_gifts",
+    "rank2_revenue": 1166176.98,
+    "rank2_share_pct": 8.82,
+    "rank2_freight_to_price_pct": 8.42,
+    "rank3_category": "bed_bath_table",
+    "rank3_revenue": 1023434.76,
+    "rank3_share_pct": 7.74,
+    "rank3_freight_to_price_pct": 19.72,
+    "top3_combined_share_pct": 25.89,
+    "unmapped_item_rows": 1559,
+    "null_category_item_rows": 1537,
+    "untranslated_category_item_rows": 22,
+    "unmapped_item_revenue": 175967.21
+  },
+  "deterministic_checks": [
+    {
+      "name": "total_delivered_item_revenue",
+      "expected": 13221498.11,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "BRL"
+    },
+    {
+      "name": "rank1_category",
+      "expected": "health_beauty",
+      "kind": "exact_str",
+      "tolerance": 0.0
+    },
+    {
+      "name": "rank1_revenue",
+      "expected": 1233131.72,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "BRL"
+    },
+    {
+      "name": "rank1_freight_to_price_pct",
+      "expected": 14.53,
+      "kind": "float_tol",
+      "tolerance": 0.05,
+      "unit": "percent"
+    },
+    {
+      "name": "rank2_category",
+      "expected": "watches_gifts",
+      "kind": "exact_str",
+      "tolerance": 0.0
+    },
+    {
+      "name": "rank2_revenue",
+      "expected": 1166176.98,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "BRL"
+    },
+    {
+      "name": "rank2_freight_to_price_pct",
+      "expected": 8.42,
+      "kind": "float_tol",
+      "tolerance": 0.05,
+      "unit": "percent"
+    },
+    {
+      "name": "rank3_category",
+      "expected": "bed_bath_table",
+      "kind": "exact_str",
+      "tolerance": 0.0
+    },
+    {
+      "name": "rank3_revenue",
+      "expected": 1023434.76,
+      "kind": "float_tol",
+      "tolerance": 1.0,
+      "unit": "BRL"
+    },
+    {
+      "name": "rank3_freight_to_price_pct",
+      "expected": 19.72,
+      "kind": "float_tol",
+      "tolerance": 0.05,
+      "unit": "percent"
+    },
+    {
+      "name": "top3_combined_share_pct",
+      "expected": 25.89,
+      "kind": "float_tol",
+      "tolerance": 0.05,
+      "unit": "percent"
+    },
+    {
+      "name": "unmapped_item_rows",
+      "expected": 1559,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "items"
+    }
+  ],
+  "expected_points": [
+    "Ranks delivered item revenue (excluding freight) as #1 health_beauty (R$ 1,233,131.72), #2 watches_gifts (R$ 1,166,176.98), and #3 bed_bath_table (R$ 1,023,434.76).",
+    "Reports accurate shares of total delivered item revenue (R$ 13,221,498.11 across 110,197 items): 9.33%, 8.82%, 7.74%, and 25.89% combined without excluding unmapped items from the denominator.",
+    "Reports freight-to-price ratios of 14.53% (health_beauty), 8.42% (watches_gifts), and 19.72% (bed_bath_table).",
+    "Flags 1,559 delivered items lacking an English category mapping (1,537 missing product_category_name + 22 untranslated Portuguese categories, worth R$ 175,967.21)."
+  ],
+  "traps_and_edge_cases": [
+    "Using an INNER JOIN against product_category_name_translation silently drops 1,559 delivered item rows (R$ 175,967.21), inflating top-3 combined share from 25.89% to 26.24%.",
+    "Including freight_value in revenue or failing to filter to delivered orders alters totals (delivered GMV with freight is R$ 15,424,463.65).",
+    "Averaging per-row freight_value/price ratios instead of computing SUM(freight_value) / SUM(price) skews the freight burden metric."
+  ],
+  "reference_sql": "WITH base AS (SELECT p.product_category_name AS cat_pt, t.product_category_name_english AS cat_en, oi.price, oi.freight_value FROM read_csv_auto('{data_raw_dir}/olist_orders_dataset.csv') o JOIN read_csv_auto('{data_raw_dir}/olist_order_items_dataset.csv') oi USING (order_id) JOIN read_csv_auto('{data_raw_dir}/olist_products_dataset.csv') p USING (product_id) LEFT JOIN read_csv_auto('{data_raw_dir}/product_category_name_translation.csv') t USING (product_category_name) WHERE o.order_status = 'delivered'), totals AS (SELECT COUNT(*) AS total_delivered_item_rows, ROUND(SUM(price), 2) AS total_delivered_item_revenue, COUNT(*) FILTER (WHERE cat_en IS NULL) AS unmapped_item_rows, COUNT(*) FILTER (WHERE cat_pt IS NULL) AS null_category_item_rows, COUNT(*) FILTER (WHERE cat_pt IS NOT NULL AND cat_en IS NULL) AS untranslated_category_item_rows, ROUND(SUM(price) FILTER (WHERE cat_en IS NULL), 2) AS unmapped_item_revenue FROM base), ranked AS (SELECT cat_en, ROUND(SUM(price), 2) AS rev, ROUND(100.0 * SUM(price) / (SELECT SUM(price) FROM base), 2) AS share_pct, ROUND(100.0 * SUM(freight_value) / SUM(price), 2) AS ftp_pct, ROW_NUMBER() OVER (ORDER BY SUM(price) DESC) AS rn FROM base WHERE cat_en IS NOT NULL GROUP BY cat_en) SELECT t.total_delivered_item_rows, t.total_delivered_item_revenue, MAX(CASE WHEN r.rn = 1 THEN r.cat_en END) AS rank1_category, MAX(CASE WHEN r.rn = 1 THEN r.rev END) AS rank1_revenue, MAX(CASE WHEN r.rn = 1 THEN r.share_pct END) AS rank1_share_pct, MAX(CASE WHEN r.rn = 1 THEN r.ftp_pct END) AS rank1_freight_to_price_pct, MAX(CASE WHEN r.rn = 2 THEN r.cat_en END) AS rank2_category, MAX(CASE WHEN r.rn = 2 THEN r.rev END) AS rank2_revenue, MAX(CASE WHEN r.rn = 2 THEN r.share_pct END) AS rank2_share_pct, MAX(CASE WHEN r.rn = 2 THEN r.ftp_pct END) AS rank2_freight_to_price_pct, MAX(CASE WHEN r.rn = 3 THEN r.cat_en END) AS rank3_category, MAX(CASE WHEN r.rn = 3 THEN r.rev END) AS rank3_revenue, MAX(CASE WHEN r.rn = 3 THEN r.share_pct END) AS rank3_share_pct, MAX(CASE WHEN r.rn = 3 THEN r.ftp_pct END) AS rank3_freight_to_price_pct, ROUND(100.0 * SUM(CASE WHEN r.rn <= 3 THEN r.rev ELSE 0 END) / t.total_delivered_item_revenue, 2) AS top3_combined_share_pct, t.unmapped_item_rows, t.null_category_item_rows, t.untranslated_category_item_rows, t.unmapped_item_revenue FROM totals t CROSS JOIN ranked r WHERE r.rn <= 3 GROUP BY t.total_delivered_item_rows, t.total_delivered_item_revenue, t.unmapped_item_rows, t.null_category_item_rows, t.untranslated_category_item_rows, t.unmapped_item_revenue"
+}

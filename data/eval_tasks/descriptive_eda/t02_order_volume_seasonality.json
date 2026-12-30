@@ -1,0 +1,81 @@
+{
+  "id": "t02",
+  "category": "descriptive_eda",
+  "title": "Order Volume Seasonality & YoY Growth",
+  "question": "Analyze how Olist's total order volume evolved over time: identify the peak calendar month and peak single calendar day (with order counts), and quantify how 2018 order volume grew compared to 2017 on a fair apples-to-apples calendar-month basis. Note any incomplete or sparse boundary periods in the dataset.",
+  "tables_used": [
+    "olist_orders_dataset.csv"
+  ],
+  "ground_truth": {
+    "peak_month": "2017-11",
+    "peak_month_orders": 7544,
+    "peak_day": "2017-11-24",
+    "peak_day_orders": 1176,
+    "orders_2017_jan_aug": 22968,
+    "orders_2018_jan_aug": 53991,
+    "yoy_jan_aug_pct": 135.07,
+    "orders_2016_total": 329,
+    "tail_2018_sep_oct_orders": 20,
+    "tail_2018_sep_oct_delivered": 0
+  },
+  "deterministic_checks": [
+    {
+      "name": "peak_month",
+      "expected": "2017-11",
+      "kind": "exact_str",
+      "tolerance": 0.0
+    },
+    {
+      "name": "peak_month_orders",
+      "expected": 7544,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "peak_day",
+      "expected": "2017-11-24",
+      "kind": "exact_str",
+      "tolerance": 0.0
+    },
+    {
+      "name": "peak_day_orders",
+      "expected": 1176,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "orders_2017_jan_aug",
+      "expected": 22968,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "orders_2018_jan_aug",
+      "expected": 53991,
+      "kind": "exact_int",
+      "tolerance": 0.0,
+      "unit": "orders"
+    },
+    {
+      "name": "yoy_jan_aug_pct",
+      "expected": 135.07,
+      "kind": "float_tol",
+      "tolerance": 0.1,
+      "unit": "percent"
+    }
+  ],
+  "expected_points": [
+    "Identifies 2017-11 (7,544 total orders) as the peak calendar month and 2017-11-24 (1,176 orders, Black Friday spike) as the peak single day.",
+    "Computes apples-to-apples Jan-Aug YoY order growth from 22,968 (Jan-Aug 2017) to 53,991 (Jan-Aug 2018), an increase of ~135.07%.",
+    "Flags sparse/incomplete boundary periods: 2016 has only 329 sparse orders (with 2016-11 completely missing and 2016-12 having 1 order), while 2018 ends cleanly after August with truncated tail months 2018-09 (16 orders, 0 delivered) and 2018-10 (4 orders, 0 delivered)."
+  ],
+  "traps_and_edge_cases": [
+    "Naive full-year comparison (45,101 in 2017 vs 54,011 in 2018 = +19.76%) is misleading because 2018 lacks Nov-Dec and has truncated Sep-Oct.",
+    "2018-09 (16 orders) and 2018-10 (4 orders) contain 0 delivered orders; comparing Jan-Oct without inspecting monthly completeness distorts growth (Sep-Oct 2017 had 8,916 orders vs 20 in Sep-Oct 2018).",
+    "2016-11 has zero rows in the dataset, creating a gap in naive monthly index plots."
+  ],
+  "reference_sql": "WITH base AS (SELECT order_purchase_timestamp AS ts, order_status FROM read_csv_auto('{data_raw_dir}/olist_orders_dataset.csv')), monthly AS (SELECT strftime(ts, '%Y-%m') AS ym, COUNT(*) AS orders FROM base GROUP BY 1 ORDER BY orders DESC LIMIT 1), daily AS (SELECT strftime(ts, '%Y-%m-%d') AS day, COUNT(*) AS orders FROM base GROUP BY 1 ORDER BY orders DESC LIMIT 1), agg AS (SELECT COUNT(*) FILTER (WHERE ts >= TIMESTAMP '2017-01-01' AND ts < TIMESTAMP '2017-09-01') AS orders_2017_jan_aug, COUNT(*) FILTER (WHERE ts >= TIMESTAMP '2018-01-01' AND ts < TIMESTAMP '2018-09-01') AS orders_2018_jan_aug, COUNT(*) FILTER (WHERE EXTRACT(YEAR FROM ts) = 2016) AS orders_2016_total, COUNT(*) FILTER (WHERE strftime(ts, '%Y-%m') IN ('2018-09', '2018-10')) AS tail_2018_sep_oct_orders, COUNT(*) FILTER (WHERE strftime(ts, '%Y-%m') IN ('2018-09', '2018-10') AND order_status = 'delivered') AS tail_2018_sep_oct_delivered FROM base) SELECT m.ym AS peak_month, m.orders AS peak_month_orders, d.day AS peak_day, d.orders AS peak_day_orders, a.orders_2017_jan_aug, a.orders_2018_jan_aug, ROUND(100.0 * (a.orders_2018_jan_aug - a.orders_2017_jan_aug) / a.orders_2017_jan_aug, 2) AS yoy_jan_aug_pct, a.orders_2016_total, a.tail_2018_sep_oct_orders, a.tail_2018_sep_oct_delivered FROM monthly m, daily d, agg a"
+}
